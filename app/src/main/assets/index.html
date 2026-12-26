@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>City Arena 2D</title>
+<script src="https://unpkg.com"></script>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+  body { background: #1a1a1a; overflow: hidden; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  /* HUD */
+  #hud-top { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; }
+  .panel { background: rgba(0,0,0,0.7); border: 2px solid #444; border-radius: 10px; padding: 8px 14px; pointer-events: auto; }
+  .bar-bg { width: 140px; height: 14px; background: #333; border-radius: 7px; overflow: hidden; margin-top: 4px; }
+  #hp-bar { width: 100%; height: 100%; background: #e74c3c; transition: width 0.15s; }
+  #money-txt { color: #2ecc71; font-weight: bold; font-size: 18px; }
+  #score-txt { color: #f1c40f; font-size: 14px; margin-top: 4px; }
+
+  /* Кнопки меню и магазина */
+  .top-btns { display: flex; gap: 8px; }
+  button.ui-btn { background: #2c3e50; color: #fff; border: 2px solid #555; padding: 8px 12px; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; }
+  button.ui-btn:active { transform: scale(0.95); }
+  #shop-btn { background: #27ae60; border-color: #2ecc71; display: none; }
+
+  /* Управление */
+  #joy-zone { position: fixed; bottom: 20px; left: 20px; width: 130px; height: 130px; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; }
+  #joy-stick { position: absolute; top: 40px; left: 40px; width: 50px; height: 50px; background: rgba(255,255,255,0.5); border-radius: 50%; }
+
+  #actions { position: fixed; bottom: 20px; right: 20px; display: flex; gap: 15px; align-items: flex-end; }
+  .act-btn { width: 70px; height: 70px; border-radius: 50%; border: 3px solid #fff; font-weight: bold; font-size: 14px; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #btn-shoot { width: 85px; height: 85px; background: rgba(231, 76, 60, 0.8); font-size: 16px; }
+  #btn-heal { background: rgba(46, 204, 113, 0.8); }
+  .act-btn:active { transform: scale(0.92); }
+
+  /* Модальные окна */
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 10; align-items: center; justify-content: center; }
+  .modal-box { background: #222; border: 2px solid #555; border-radius: 12px; padding: 20px; width: 320px; text-align: center; }
+  .modal-box h2 { margin-bottom: 12px; color: #f1c40f; }
+  .modal-box p { font-size: 14px; margin-bottom: 12px; color: #ccc; }
+  .modal-box input { width: 100%; padding: 10px; font-size: 18px; text-align: center; border-radius: 6px; border: none; margin-bottom: 10px; text-transform: uppercase; }
+  .m-btn { width: 100%; padding: 10px; margin-top: 6px; border: none; border-radius: 6px; font-weight: bold; font-size: 15px; cursor: pointer; color: #fff; }
+  .green { background: #27ae60; }
+  .blue { background: #2980b9; }
+  .red { background: #c0392b; }
+  #heal-progress { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.8); padding: 12px 24px; border-radius: 20px; border: 2px solid #2ecc71; display: none; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud-top">
+  <div class="panel">
+    <div id="money-txt">$500</div>
+    <div class="bar-bg"><div id="hp-bar"></div></div>
+    <div id="score-txt">Счет: Ты 0 — 0 Соперник</div>
+  </div>
+  <div class="top-btns">
+    <button id="shop-btn" class="ui-btn" onclick="openModal('shop-modal')">🛒 МАГАЗИН</button>
+    <button class="ui-btn" onclick="openModal('net-modal')">🌐 ДРУГ (PvP)</button>
+  </div>
+</div>
+
+<div id="heal-progress">Использование аптечки...</div>
+
+<div id="joy-zone"><div id="joy-stick"></div></div>
+<div id="actions">
+  <div id="btn-heal" class="act-btn" ontouchstart="useMedkit()" onclick="useMedkit()">
+    <span>➕ АПТЕЧКА</span>
+    <span id="med-count">x2</span>
+  </div>
+  <div id="btn-shoot" class="act-btn" ontouchstart="shoot()" onclick="shoot()">ОГОНЬ</div>
+</div>
+
+<!-- Магазин -->
+<div id="shop-modal" class="modal">
+  <div class="modal-box">
+    <h2>МАГАЗИН 24/7</h2>
+    <p>Подойди к зеленой зоне на карте, чтобы закупаться перед боем.</p>
+    <button class="m-btn green" onclick="buyMedkit()">Купить аптечку ($100) [Макс 5]</button>
+    <button class="m-btn blue" onclick="buyArmor()">Восстановить броню/ХП ($150)</button>
+    <button class="m-btn red" onclick="closeModal('shop-modal')">Закрыть</button>
+  </div>
+</div>
+
+<!-- Сетевая игра -->
+<div id="net-modal" class="modal">
+  <div class="modal-box">
+    <h2>ИГРА С ДРУГОМ</h2>
+    <p id="net-status">Режим: Офлайн (против бота)</p>
+    <button class="m-btn green" onclick="hostGame()">Создать комнату (Получить код)</button>
+    <p style="margin-top:10px;">Или введи код друга:</p>
+    <input type="text" id="room-input" placeholder="КОД КОМНАТЫ" maxlength="6">
+    <button class="m-btn blue" onclick="joinGame()">Подключиться</button>
+    <button class="m-btn red" onclick="closeModal('net-modal')">Закрыть</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Сохранение прогресса в память телефона
+let save = JSON.parse(localStorage.getItem('cityArenaSave')) || { money: 500, medkits: 2 };
+function saveGame() { localStorage.setItem('cityArenaSave', JSON.stringify(save)); }
+
+// Игровой мир
+const WORLD = { w: 1600, h: 1200 };
+const shopZone = { x: 250, y: 250, r: 70 };
+const walls = [
+  { x: 450, y: 200, w: 180, h: 250 },
+  { x: 950, y: 200, w: 220, h: 200 },
+  { x: 450, y: 700, w: 200, h: 250 },
+  { x: 950, y: 650, w: 250, h: 250 },
+  { x: 730, y: 480, w: 140, h: 140 }
+];
+
+let player = { x: 250, y: 350, r: 18, angle: 0, hp: 100, maxHp: 100, speed: 4, healing: false };
+let enemy = { x: 1300, y: 900, r: 18, angle: Math.PI, hp: 100, maxHp: 100, isBot: true, botTimer: 0 };
+let bullets = [];
+let score = { me: 0, them: 0 };
+
+// Сеть (PeerJS)
+let peer = null, conn = null;
+function hostGame() {
+  if (typeof Peer === 'undefined') { alert('Нет интернета для создания комнаты!'); return; }
+  const code = Math.random().toString(36).substring(2, 6).toUpperCase();
+  document.getElementById('net-status').innerText = 'Создание...';
+  peer = new Peer('cityarena-' + code);
+  peer.on('open', () => {
+    document.getElementById('net-status').innerHTML = 'Твой код комнаты: <b style="color:#2ecc71;font-size:20px;">' + code + '</b><br>Ждем друга...';
+  });
+  peer.on('connection', (c) => {
+    conn = c;
+    setupConnection();
+  });
+}
+
+function joinGame() {
+  if (typeof Peer === 'undefined') { alert('Нет интернета!'); return; }
+  const code = document.getElementById('room-input').value.trim().toUpperCase();
+  if (!code) return;
+  document.getElementById('net-status').innerText = 'Подключение к ' + code + '...';
+  peer = new Peer();
+  peer.on('open', () => {
+    conn = peer.connect('cityarena-' + code);
+    setupConnection();
+  });
+}
+
+function setupConnection() {
+  conn.on('open', () => {
+    enemy.isBot = false;
+    enemy.hp = 100;
+    player.hp = 100;
+    document.getElementById('net-status').innerText = 'Подключено! Идет бой с другом.';
+    closeModal('net-modal');
+  });
+  conn.on('data', (data) => {
+    if (data.type === 'state') {
+      enemy.x = data.x; enemy.y = data.y; enemy.angle = data.angle; enemy.hp = data.hp;
+    } else if (data.type === 'shoot') {
+      spawnBullet(data.x, data.y, data.angle, 'enemy');
+    } else if (data.type === 'hit') {
+      takeDamage(data.dmg);
+    }
+  });
+  conn.on('close', () => {
+    enemy.isBot = true;
+    alert('Друг отключился. Возвращен бот.');
+  });
+}
+
+// Управление джойстиком
+let joy = { active: false, dx: 0, dy: 0 };
+const joyZone = document.getElementById('joy-zone');
+const joyStick = document.getElementById('joy-stick');
+
+joyZone.addEventListener('touchstart', handleJoy, { passive: false });
+joyZone.addEventListener('touchmove', handleJoy, { passive: false });
+joyZone.addEventListener('touchend', () => {
+  joy.active = false; joy.dx = 0; joy.dy = 0;
+  joyStick.style.transform = 'translate(0px, 0px)';
+});
+
+function handleJoy(e) {
+  e.preventDefault();
+  const rect = joyZone.getBoundingClientRect();
+  const touch = e.touches[0];
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  const maxDist = 45;
+  if (dist > maxDist) { dx = (dx / dist) * maxDist; dy = (dy / dist) * maxDist; }
+  joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+  joy.active = true;
+  joy.dx = dx / maxDist;
+  joy.dy = dy / maxDist;
+  if (dist > 5) player.angle = Math.atan2(dy, dx);
+}
+
+// Стрельба и аптечки
+let lastShot = 0;
+function shoot() {
+  if (player.healing) return;
+  const now = Date.now();
+  if (now - lastShot < 250) return;
+  lastShot = now;
+  const bx = player.x + Math.cos(player.angle) * 24;
+  const by = player.y + Math.sin(player.angle) * 24;
+  spawnBullet(bx, by, player.angle, 'me');
+  if (conn && conn.open) conn.send({ type: 'shoot', x: bx, y: by, angle: player.angle });
+}
+
+function spawnBullet(x, y, angle, owner) {
+  bullets.push({ x, y, vx: Math.cos(angle) * 12, vy: Math.sin(angle) * 12, owner, life: 60 });
+}
+
+function useMedkit() {
+  if (player.healing || save.medkits <= 0 || player.hp >= player.maxHp) return;
+  save.medkits--;
+  saveGame();
+  updateHUD();
+  player.healing = true;
+  document.getElementById('heal-progress').style.display = 'block';
+  setTimeout(() => {
+    player.hp = Math.min(player.maxHp, player.hp + 60);
+    player.healing = false;
+document.getElementById('heal-progress').style.display = 'none';
+updateHUD();
+}, 1200);
+}
+function takeDamage(dmg) {
+player.hp -= dmg;
+if (player.hp <= 0) {
+score.them++;
+player.hp = 100;
+player.x = 250; player.y = 350;
+}
+updateHUD();
+}
+// Магазин
+function buyMedkit() {
+if (save.money >= 100 && save.medkits < 5) {
+save.money -= 100; save.medkits++;
+saveGame(); updateHUD();
+}
+}
+function buyArmor() {
+if (save.money >= 150 && player.hp < 100) {
+save.money -= 150; player.hp = 100;
+saveGame(); updateHUD();
+}
+}
+function openModal(id) { document.getElementById(id).style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+function updateHUD() {
+document.getElementById('money-txt').innerText = '$' + save.money;
+document.getElementById('hp-bar').style.width = Math.max(0, player.hp) + '%';
+document.getElementById('med-count').innerText = 'x' + save.medkits;
+document.getElementById('score-txt').innerText = Счет: Ты ${score.me} — ${score.them} Соперник;
+}
+// Коллизии со стенами
+function checkWall(x, y, r) {
+if (x - r < 0 || x + r > WORLD.w || y - r < 0 || y + r > WORLD.h) return true;
+for (let w of walls) {
+if (x + r > w.x && x - r < w.x + w.w && y + r > w.y && y - r < w.y + w.h) return true;
+}
+return false;
+}
+// Основной цикл
+function update() {
+const spd = player.healing ? player.speed * 0.4 : player.speed;
+if (joy.active) {
+let nx = player.x + joy.dx * spd;
+let ny = player.y + joy.dy * spd;
+if (!checkWall(nx, player.y, player.r)) player.x = nx;
+if (!checkWall(player.x, ny, player.r)) player.y = ny;
+}
+// Проверка зоны магазина
+const distShop = Math.hypot(player.x - shopZone.x, player.y - shopZone.y);
+document.getElementById('shop-btn').style.display = distShop < shopZone.r ? 'block' : 'none';
+// ИИ Бота (если нет друга)
+if (enemy.isBot) {
+const dx = player.x - enemy.x;
+const dy = player.y - enemy.y;
+const dist = Math.hypot(dx, dy);
+enemy.angle = Math.atan2(dy, dx);
+if (dist > 250) {
+let bx = enemy.x + Math.cos(enemy.angle) * 2.5;
+let by = enemy.y + Math.sin(enemy.angle) * 2.5;
+if (!checkWall(bx, enemy.y, enemy.r)) enemy.x = bx;
+if (!checkWall(enemy.x, by, enemy.r)) enemy.y = by;
+}
+enemy.botTimer++;
+if (enemy.botTimer > 55 && dist < 500) {
+enemy.botTimer = 0;
+spawnBullet(enemy.x + Math.cos(enemy.angle)*24, enemy.y + Math.sin(enemy.angle)*24, enemy.angle, 'enemy');
+}
+} else if (conn && conn.open) {
+conn.send({ type: 'state', x: player.x, y: player.y, angle: player.angle, hp: player.hp });
+}
+// Пули
+for (let i = bullets.length - 1; i >= 0; i--) {
+let b = bullets[i];
+b.x += b.vx; b.y += b.vy; b.life--;
+if (checkWall(b.x, b.y, 4) || b.life <= 0) { bullets.splice(i, 1); continue; }
+if (b.owner === 'me' && Math.hypot(b.x - enemy.x, b.y - enemy.y) < enemy.r + 5) {
+bullets.splice(i, 1);
+if (enemy.isBot) {
+enemy.hp -= 20;
+if (enemy.hp <= 0) {
+score.me++; save.money += 150; saveGame(); updateHUD();
+enemy.hp = 100; enemy.x = 1300; enemy.y = 900;
+}
+} else if (conn && conn.open) {
+conn.send({ type: 'hit', dmg: 20 });
+if (enemy.hp <= 20) { score.me++; save.money += 200; saveGame(); updateHUD(); }
+}
+} else if (b.owner === 'enemy' && enemy.isBot && Math.hypot(b.x - player.x, b.y - player.y) < player.r + 5) {
+bullets.splice(i, 1);
+takeDamage(15);
+}
+}
+}
+function draw() {
+ctx.fillStyle = '#2c3e50';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.save();
+const camX = canvas.width / 2 - player.x;
+const camY = canvas.height / 2 - player.y;
+ctx.translate(camX, camY);
+// Асфальт и разметка
+ctx.fillStyle = '#34495e';
+ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+ctx.strokeStyle = '#7f8c8d';
+ctx.lineWidth = 6;
+ctx.strokeRect(0, 0, WORLD.w, WORLD.h);
+// Зона магазина 24/7
+ctx.fillStyle = 'rgba(46, 204, 113, 0.25)';
+ctx.beginPath(); ctx.arc(shopZone.x, shopZone.y, shopZone.r, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#2ecc71'; ctx.lineWidth = 3; ctx.stroke();
+ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center';
+ctx.fillText('МАГАЗИН 24/7', shopZone.x, shopZone.y + 5);
+// Здания
+ctx.fillStyle = '#1a252f';
+for (let w of walls) {
+ctx.fillRect(w.x, w.y, w.w, w.h);
+ctx.strokeStyle = '#95a5a6'; ctx.lineWidth = 3; ctx.strokeRect(w.x, w.y, w.w, w.h);
+}
+// Пули
+ctx.fillStyle = '#f1c40f';
+for (let b of bullets) {
+ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
+}
+// Отрисовка персонажей
+drawChar(player, '#3498db', 'ТЫ');
+drawChar(enemy, '#e74c3c', enemy.isBot ? 'БОТ' : 'ДРУГ');
+ctx.restore();
+}
+function drawChar(c, color, label) {
+ctx.save();
+ctx.translate(c.x, c.y);
+// Полоска ХП над головой
+ctx.fillStyle = '#000'; ctx.fillRect(-20, -32, 40, 6);
+ctx.fillStyle = '#2ecc71'; ctx.fillRect(-20, -32, 40 * (Math.max(0, c.hp) / c.maxHp), 6);
+ctx.fillStyle = '#fff'; ctx.font = '11px Arial'; ctx.textAlign = 'center';
+ctx.fillText(label, 0, -36);
+ctx.rotate(c.angle);
+// Оружие
+ctx.fillStyle = '#111'; ctx.fillRect(10, -4, 18, 8);
+// Тело
+ctx.fillStyle = color;
+ctx.beginPath(); ctx.arc(0, 0, c.r, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+ctx.restore();
+}
+function loop() {
+update();
+draw();
+requestAnimationFrame(loop);
+}
+updateHUD();
+loop();
