@@ -10,7 +10,6 @@
   body { background: #1a1a1a; overflow: hidden; font-family: Arial, sans-serif; color: #fff; touch-action: none; }
   canvas { display: block; width: 100vw; height: 100vh; }
 
-  /* HUD */
   #hud-top { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; }
   .panel { background: rgba(0,0,0,0.7); border: 2px solid #444; border-radius: 10px; padding: 8px 14px; pointer-events: auto; }
   .bar-bg { width: 140px; height: 14px; background: #333; border-radius: 7px; overflow: hidden; margin-top: 4px; }
@@ -18,13 +17,11 @@
   #money-txt { color: #2ecc71; font-weight: bold; font-size: 18px; }
   #score-txt { color: #f1c40f; font-size: 14px; margin-top: 4px; }
 
-  /* Кнопки меню и магазина */
   .top-btns { display: flex; gap: 8px; }
   button.ui-btn { background: #2c3e50; color: #fff; border: 2px solid #555; padding: 8px 12px; border-radius: 8px; font-weight: bold; font-size: 14px; cursor: pointer; }
   button.ui-btn:active { transform: scale(0.95); }
   #shop-btn { background: #27ae60; border-color: #2ecc71; display: none; }
 
-  /* Управление */
   #joy-zone { position: fixed; bottom: 20px; left: 20px; width: 130px; height: 130px; background: rgba(255,255,255,0.1); border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; }
   #joy-stick { position: absolute; top: 40px; left: 40px; width: 50px; height: 50px; background: rgba(255,255,255,0.5); border-radius: 50%; }
 
@@ -34,7 +31,6 @@
   #btn-heal { background: rgba(46, 204, 113, 0.8); }
   .act-btn:active { transform: scale(0.92); }
 
-  /* Модальные окна */
   .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 10; align-items: center; justify-content: center; }
   .modal-box { background: #222; border: 2px solid #555; border-radius: 12px; padding: 20px; width: 320px; text-align: center; }
   .modal-box h2 { margin-bottom: 12px; color: #f1c40f; }
@@ -74,18 +70,16 @@
   <div id="btn-shoot" class="act-btn" ontouchstart="shoot()" onclick="shoot()">ОГОНЬ</div>
 </div>
 
-<!-- Магазин -->
 <div id="shop-modal" class="modal">
   <div class="modal-box">
     <h2>МАГАЗИН 24/7</h2>
     <p>Подойди к зеленой зоне на карте, чтобы закупаться перед боем.</p>
     <button class="m-btn green" onclick="buyMedkit()">Купить аптечку ($100) [Макс 5]</button>
-    <button class="m-btn blue" onclick="buyArmor()">Восстановить броню/ХП ($150)</button>
+    <button class="m-btn blue" onclick="buyArmor()">Восстановить ХП ($150)</button>
     <button class="m-btn red" onclick="closeModal('shop-modal')">Закрыть</button>
   </div>
 </div>
 
-<!-- Сетевая игра -->
 <div id="net-modal" class="modal">
   <div class="modal-box">
     <h2>ИГРА С ДРУГОМ</h2>
@@ -104,11 +98,9 @@ const ctx = canvas.getContext('2d');
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
-// Сохранение прогресса в память телефона
 let save = JSON.parse(localStorage.getItem('cityArenaSave')) || { money: 500, medkits: 2 };
 function saveGame() { localStorage.setItem('cityArenaSave', JSON.stringify(save)); }
 
-// Игровой мир
 const WORLD = { w: 1600, h: 1200 };
 const shopZone = { x: 250, y: 250, r: 70 };
 const walls = [
@@ -124,7 +116,6 @@ let enemy = { x: 1300, y: 900, r: 18, angle: Math.PI, hp: 100, maxHp: 100, isBot
 let bullets = [];
 let score = { me: 0, them: 0 };
 
-// Сеть (PeerJS)
 let peer = null, conn = null;
 function hostGame() {
   if (typeof Peer === 'undefined') { alert('Нет интернета для создания комнаты!'); return; }
@@ -175,7 +166,6 @@ function setupConnection() {
   });
 }
 
-// Управление джойстиком
 let joy = { active: false, dx: 0, dy: 0 };
 const joyZone = document.getElementById('joy-zone');
 const joyStick = document.getElementById('joy-stick');
@@ -205,7 +195,6 @@ function handleJoy(e) {
   if (dist > 5) player.angle = Math.atan2(dy, dx);
 }
 
-// Стрельба и аптечки
 let lastShot = 0;
 function shoot() {
   if (player.healing) return;
@@ -232,20 +221,21 @@ function useMedkit() {
   setTimeout(() => {
     player.hp = Math.min(player.maxHp, player.hp + 60);
     player.healing = false;
-document.getElementById('heal-progress').style.display = 'none';
-updateHUD();
-}, 1200);
+    document.getElementById('heal-progress').style.display = 'none';
+    updateHUD();
+  }, 1200);
 }
+
 function takeDamage(dmg) {
-player.hp -= dmg;
-if (player.hp <= 0) {
-score.them++;
-player.hp = 100;
-player.x = 250; player.y = 350;
+  player.hp -= dmg;
+  if (player.hp <= 0) {
+    score.them++;
+    player.hp = 100;
+    player.x = 250; player.y = 350;
+  }
+  updateHUD();
 }
-updateHUD();
-}
-// Магазин
+
 function buyMedkit() {
 if (save.money >= 100 && save.medkits < 5) {
 save.money -= 100; save.medkits++;
@@ -266,7 +256,6 @@ document.getElementById('hp-bar').style.width = Math.max(0, player.hp) + '%';
 document.getElementById('med-count').innerText = 'x' + save.medkits;
 document.getElementById('score-txt').innerText = Счет: Ты ${score.me} — ${score.them} Соперник;
 }
-// Коллизии со стенами
 function checkWall(x, y, r) {
 if (x - r < 0 || x + r > WORLD.w || y - r < 0 || y + r > WORLD.h) return true;
 for (let w of walls) {
@@ -274,7 +263,6 @@ if (x + r > w.x && x - r < w.x + w.w && y + r > w.y && y - r < w.y + w.h) return
 }
 return false;
 }
-// Основной цикл
 function update() {
 const spd = player.healing ? player.speed * 0.4 : player.speed;
 if (joy.active) {
@@ -283,10 +271,8 @@ let ny = player.y + joy.dy * spd;
 if (!checkWall(nx, player.y, player.r)) player.x = nx;
 if (!checkWall(player.x, ny, player.r)) player.y = ny;
 }
-// Проверка зоны магазина
 const distShop = Math.hypot(player.x - shopZone.x, player.y - shopZone.y);
 document.getElementById('shop-btn').style.display = distShop < shopZone.r ? 'block' : 'none';
-// ИИ Бота (если нет друга)
 if (enemy.isBot) {
 const dx = player.x - enemy.x;
 const dy = player.y - enemy.y;
@@ -306,7 +292,6 @@ spawnBullet(enemy.x + Math.cos(enemy.angle)*24, enemy.y + Math.sin(enemy.angle)*
 } else if (conn && conn.open) {
 conn.send({ type: 'state', x: player.x, y: player.y, angle: player.angle, hp: player.hp });
 }
-// Пули
 for (let i = bullets.length - 1; i >= 0; i--) {
 let b = bullets[i];
 b.x += b.vx; b.y += b.vy; b.life--;
@@ -336,30 +321,25 @@ ctx.save();
 const camX = canvas.width / 2 - player.x;
 const camY = canvas.height / 2 - player.y;
 ctx.translate(camX, camY);
-// Асфальт и разметка
 ctx.fillStyle = '#34495e';
 ctx.fillRect(0, 0, WORLD.w, WORLD.h);
 ctx.strokeStyle = '#7f8c8d';
 ctx.lineWidth = 6;
 ctx.strokeRect(0, 0, WORLD.w, WORLD.h);
-// Зона магазина 24/7
 ctx.fillStyle = 'rgba(46, 204, 113, 0.25)';
 ctx.beginPath(); ctx.arc(shopZone.x, shopZone.y, shopZone.r, 0, Math.PI * 2); ctx.fill();
 ctx.strokeStyle = '#2ecc71'; ctx.lineWidth = 3; ctx.stroke();
 ctx.fillStyle = '#fff'; ctx.font = 'bold 14px Arial'; ctx.textAlign = 'center';
 ctx.fillText('МАГАЗИН 24/7', shopZone.x, shopZone.y + 5);
-// Здания
 ctx.fillStyle = '#1a252f';
 for (let w of walls) {
 ctx.fillRect(w.x, w.y, w.w, w.h);
 ctx.strokeStyle = '#95a5a6'; ctx.lineWidth = 3; ctx.strokeRect(w.x, w.y, w.w, w.h);
 }
-// Пули
 ctx.fillStyle = '#f1c40f';
 for (let b of bullets) {
 ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
 }
-// Отрисовка персонажей
 drawChar(player, '#3498db', 'ТЫ');
 drawChar(enemy, '#e74c3c', enemy.isBot ? 'БОТ' : 'ДРУГ');
 ctx.restore();
@@ -367,15 +347,12 @@ ctx.restore();
 function drawChar(c, color, label) {
 ctx.save();
 ctx.translate(c.x, c.y);
-// Полоска ХП над головой
 ctx.fillStyle = '#000'; ctx.fillRect(-20, -32, 40, 6);
 ctx.fillStyle = '#2ecc71'; ctx.fillRect(-20, -32, 40 * (Math.max(0, c.hp) / c.maxHp), 6);
 ctx.fillStyle = '#fff'; ctx.font = '11px Arial'; ctx.textAlign = 'center';
 ctx.fillText(label, 0, -36);
 ctx.rotate(c.angle);
-// Оружие
 ctx.fillStyle = '#111'; ctx.fillRect(10, -4, 18, 8);
-// Тело
 ctx.fillStyle = color;
 ctx.beginPath(); ctx.arc(0, 0, c.r, 0, Math.PI * 2); ctx.fill();
 ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
